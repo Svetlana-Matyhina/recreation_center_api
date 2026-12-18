@@ -57,11 +57,12 @@ public record CreateBookingRequest(
     [Range(1, int.MaxValue)] int HouseId,
     DateTime DateIn,
     DateTime DateOut,
-    [Range(1, int.MaxValue)] int ClientId,
+    int? ClientId,
     List<int>? AdditionalOptionIds);
 
-public record ConfirmBookingRequest(int EmployeeId);
 public record DepositRefundRequest([Range(0, 1)] int DepositRefund, [StringLength(255)] string? RefundComment);
+
+public record ConfirmBookingRequest(int EmployeeId);
 
 // --- Отчёты ---
 public record BookingsSummaryReportItem(int CategoryId, string CategoryName, int BookingsCount, decimal TotalDeposits, double AvgStayDays);

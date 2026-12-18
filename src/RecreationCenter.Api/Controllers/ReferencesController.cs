@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecreationCenter.Api.Contracts;
@@ -24,6 +25,7 @@ public class CategoriesController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<CategoryDto>> Create([FromBody] UpsertCategoryRequest req)
     {
         if (await db.Categories.AnyAsync(c => c.CategoryName == req.CategoryName))
@@ -36,6 +38,7 @@ public class CategoriesController(AppDbContext db) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<CategoryDto>> Update(int id, [FromBody] UpsertCategoryRequest req)
     {
         var entity = await db.Categories.FindAsync(id);
@@ -49,6 +52,7 @@ public class CategoriesController(AppDbContext db) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var entity = await db.Categories.FindAsync(id);
@@ -77,6 +81,7 @@ public class AreasController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<AreaDto>> Create([FromBody] UpsertAreaRequest req)
     {
         if (await db.Areas.AnyAsync(a => a.Name == req.Name)) return Conflict("Зона уже существует");
@@ -87,6 +92,7 @@ public class AreasController(AppDbContext db) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<AreaDto>> Update(int id, [FromBody] UpsertAreaRequest req)
     {
         var entity = await db.Areas.FindAsync(id);
@@ -98,6 +104,7 @@ public class AreasController(AppDbContext db) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var entity = await db.Areas.FindAsync(id);
@@ -125,6 +132,7 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<AdditionalOptionDto>> Create([FromBody] UpsertAdditionalOptionRequest req)
     {
         if (await db.AdditionalOptions.AnyAsync(o => o.OptionName == req.OptionName)) return Conflict("Опция уже существует");
@@ -135,6 +143,7 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<AdditionalOptionDto>> Update(int id, [FromBody] UpsertAdditionalOptionRequest req)
     {
         var entity = await db.AdditionalOptions.FindAsync(id);
@@ -146,6 +155,7 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var entity = await db.AdditionalOptions.FindAsync(id);
@@ -159,6 +169,7 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
 
 [ApiController]
 [Route("api/audit-logs")]
+[Authorize(Roles = "Admin")]
 public class AuditLogsController(AppDbContext db) : ControllerBase
 {
     [HttpGet]

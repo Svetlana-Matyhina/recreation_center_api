@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecreationCenter.Api.Contracts;
@@ -8,8 +10,12 @@ namespace RecreationCenter.Api.Controllers;
 
 [ApiController]
 [Route("api/bookings")]
+[Authorize]
 public class BookingsController(AppDbContext db) : ControllerBase
 {
+    private int CurrentUserId => int.Parse(User.FindFirstValue("userId") ?? User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private string CurrentUserRole => User.FindFirstValue("role") ?? User.FindFirstValue(ClaimTypes.Role) ?? "";
+
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status, [FromQuery] int? houseId)
     {
@@ -17,6 +23,9 @@ public class BookingsController(AppDbContext db) : ControllerBase
             .Include(b => b.House).Include(b => b.Client).Include(b => b.Employee)
             .Include(b => b.BookingOptions).ThenInclude(bo => bo.AdditionalOption)
             .AsQueryable();
+
+        if (CurrentUserRole == "Client")
+            query = query.Where(b => b.ClientId == CurrentUserId);
 
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(b => b.Status == status);
         if (houseId.HasValue) query = query.Where(b => b.HouseId == houseId.Value);
@@ -33,7 +42,10 @@ public class BookingsController(AppDbContext db) : ControllerBase
             .Include(x => x.BookingOptions).ThenInclude(bo => bo.AdditionalOption)
             .FirstOrDefaultAsync(x => x.Id == id);
 
-        return b is null ? NotFound() : Ok(MapToDto(b));
+        if (b is null) return NotFound();
+        if (CurrentUserRole == "Client" && b.ClientId != CurrentUserId) return Forbid();
+
+        return Ok(MapToDto(b));
     }
 
     [HttpPost]
@@ -41,11 +53,16 @@ public class BookingsController(AppDbContext db) : ControllerBase
     {
         if (req.DateIn >= req.DateOut) return BadRequest("Дата выезда должна быть позже даты заезда");
 
+        var targetClientId = CurrentUserRole == "Client"
+            ? CurrentUserId
+            : (req.ClientId ?? 0);
+
+        if (targetClientId <= 0 || !await db.Users.AnyAsync(u => u.Id == targetClientId))
+            return NotFound("Клиент не найден");
+
         var house = await db.Houses.Include(h => h.Category).Include(h => h.Area)
             .FirstOrDefaultAsync(h => h.Id == req.HouseId);
         if (house is null) return NotFound("Дом не найден");
-
-        if (!await db.Users.AnyAsync(u => u.Id == req.ClientId)) return NotFound("Клиент не найден");
 
         var isOccupied = await db.Bookings.AnyAsync(b =>
             b.HouseId == req.HouseId && b.Status != "Cancelled" &&
@@ -54,14 +71,18 @@ public class BookingsController(AppDbContext db) : ControllerBase
 
         var days = Math.Max(1, (req.DateOut.Date - req.DateIn.Date).Days);
         var dailyTotal = house.HousePrice + house.Category!.CategoryPrice + house.Area!.AreaPrice;
-        var calculatedDeposit = Math.Round(dailyTotal * days * 0.3m, 2); // 30% залог рассчитывается сервером
+        var calculatedDeposit = Math.Round(dailyTotal * days * 0.3m, 2);
 
         var booking = new Booking
         {
-            HouseId = req.HouseId, ClientId = req.ClientId,
-            DateIn = req.DateIn.Date, DateOut = req.DateOut.Date,
-            Deposit = calculatedDeposit, DepositRefund = 0,
-            Status = "Pending", CreatedAt = DateTime.Now
+            HouseId = req.HouseId,
+            ClientId = targetClientId,
+            DateIn = req.DateIn.Date,
+            DateOut = req.DateOut.Date,
+            Deposit = calculatedDeposit,
+            DepositRefund = 0,
+            Status = "Pending",
+            CreatedAt = DateTime.Now
         };
 
         if (req.AdditionalOptionIds is { Count: > 0 })
@@ -80,14 +101,15 @@ public class BookingsController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost("{id:int}/confirm")]
-    public async Task<IActionResult> Confirm(int id, [FromBody] ConfirmBookingRequest req)
+    [Authorize(Roles = "Admin,Manager")]
+    public async Task<IActionResult> Confirm(int id)
     {
         var booking = await db.Bookings.FindAsync(id);
         if (booking is null) return NotFound();
         if (booking.Status != "Pending") return Conflict("Подтвердить можно только бронь в статусе Pending");
 
         booking.Status = "Confirmed";
-        booking.EmployeeId = req.EmployeeId;
+        booking.EmployeeId = CurrentUserId;
         await db.SaveChangesAsync();
         return Ok(new { booking.Id, booking.Status, booking.EmployeeId });
     }
@@ -97,6 +119,7 @@ public class BookingsController(AppDbContext db) : ControllerBase
     {
         var booking = await db.Bookings.FindAsync(id);
         if (booking is null) return NotFound();
+        if (CurrentUserRole == "Client" && booking.ClientId != CurrentUserId) return Forbid();
         if (booking.Status is "Cancelled" or "Completed") return Conflict("Бронь уже отменена или завершена");
 
         booking.Status = "Cancelled";
@@ -105,6 +128,7 @@ public class BookingsController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost("{id:int}/deposit-refund")]
+    [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> DepositRefund(int id, [FromBody] DepositRefundRequest req)
     {
         var booking = await db.Bookings.FindAsync(id);

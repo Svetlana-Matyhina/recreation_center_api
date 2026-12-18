@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecreationCenter.Api.Contracts;
 using RecreationCenter.Api.Data;
+using Microsoft.AspNetCore.Authorization;
 
 namespace RecreationCenter.Api.Controllers;
 
 [ApiController]
 [Route("api/reports")]
+[Authorize(Roles = "Admin,Manager")]
 public class ReportsController(AppDbContext db) : ControllerBase
 {
     [HttpGet("bookings-summary")]

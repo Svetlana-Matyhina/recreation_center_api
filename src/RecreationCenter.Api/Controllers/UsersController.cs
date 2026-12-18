@@ -1,6 +1,10 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecreationCenter.Api.Contracts;
+using RecreationCenter.Api.Contracts.Auth;
 using RecreationCenter.Api.Data;
 using RecreationCenter.Api.Data.Entities;
 
@@ -8,9 +12,13 @@ namespace RecreationCenter.Api.Controllers;
 
 [ApiController]
 [Route("api/users")]
-public class UsersController(AppDbContext db) : ControllerBase
+public class UsersController(AppDbContext db, IPasswordHasher<User> hasher) : ControllerBase
 {
+    private int CurrentUserId => int.Parse(User.FindFirstValue("userId") ?? User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private string CurrentUserRole => User.FindFirstValue("role") ?? User.FindFirstValue(ClaimTypes.Role) ?? "";
+
     [HttpGet]
+    [Authorize(Roles = "Admin,Manager")]
     public async Task<ActionResult<IEnumerable<UserDto>>> GetAll([FromQuery] string? role)
     {
         var q = db.Users.AsNoTracking().AsQueryable();
@@ -19,13 +27,18 @@ public class UsersController(AppDbContext db) : ControllerBase
     }
 
     [HttpGet("{id:int}")]
+    [Authorize]
     public async Task<ActionResult<UserDto>> GetById(int id)
     {
+        if (CurrentUserRole == "Client" && CurrentUserId != id)
+            return Forbid();
+
         var u = await db.Users.FindAsync(id);
         return u is null ? NotFound() : Ok(new UserDto(u.Id, u.FullName, u.Birthday, u.Role, u.Login));
     }
 
     [HttpPost]
+    [AllowAnonymous]
     public async Task<ActionResult<UserDto>> Create([FromBody] CreateUserRequest req)
     {
         if (await db.Users.AnyAsync(u => u.Login == req.Login)) return Conflict("Логин уже занят");
@@ -35,9 +48,11 @@ public class UsersController(AppDbContext db) : ControllerBase
             FullName = req.FullName.Trim(),
             Birthday = req.Birthday,
             Login = req.Login.Trim(),
-            PasswordHash = req.Password, // В День 4 заменим на хэширование BCrypt
-            Role = "Client"
+            Role = "Client",
+            IsActive = true
         };
+        user.Password = hasher.HashPassword(user, req.Password);
+
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
@@ -46,8 +61,12 @@ public class UsersController(AppDbContext db) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize]
     public async Task<ActionResult<UserDto>> Update(int id, [FromBody] UpdateUserRequest req)
     {
+        if (CurrentUserRole != "Admin" && CurrentUserId != id)
+            return Forbid();
+
         var user = await db.Users.FindAsync(id);
         if (user is null) return NotFound();
 
@@ -58,7 +77,45 @@ public class UsersController(AppDbContext db) : ControllerBase
         return Ok(new UserDto(user.Id, user.FullName, user.Birthday, user.Role, user.Login));
     }
 
+    [HttpPatch("{id:int}/role")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ChangeRole(int id, [FromBody] ChangeRoleRequest req)
+    {
+        if (req.Role is not ("Client" or "Manager" or "Admin"))
+            return BadRequest("Допустимые роли: Client, Manager, Admin");
+
+        var user = await db.Users.FindAsync(id);
+        if (user is null) return NotFound();
+
+        user.Role = req.Role;
+        await db.SaveChangesAsync();
+        return Ok(new { user.Id, user.FullName, user.Role });
+    }
+
+    [HttpPost("{id:int}/change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword(int id, [FromBody] ChangePasswordRequest req)
+    {
+        if (CurrentUserRole != "Admin" && CurrentUserId != id)
+            return Forbid();
+
+        var user = await db.Users.FindAsync(id);
+        if (user is null) return NotFound();
+
+        if (CurrentUserRole != "Admin")
+        {
+            var verify = hasher.VerifyHashedPassword(user, user.Password, req.CurrentPassword);
+            if (verify == PasswordVerificationResult.Failed)
+                return BadRequest("Неверный текущий пароль");
+        }
+
+        user.Password = hasher.HashPassword(user, req.NewPassword);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Пароль успешно изменён" });
+    }
+
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var user = await db.Users.FindAsync(id);
