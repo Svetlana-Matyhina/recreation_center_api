@@ -84,8 +84,11 @@ public class User
     [Column("login")]
     public string Login { get; set; } = string.Empty;
 
-    [Column("password_hash")]
-    public string PasswordHash { get; set; } = string.Empty;
+    [Column("password")]
+    public string Password { get; set; } = string.Empty;
+
+    [Column("is_active")]
+    public bool IsActive { get; set; } = true;
 }
 
 [Table("additional_options")]

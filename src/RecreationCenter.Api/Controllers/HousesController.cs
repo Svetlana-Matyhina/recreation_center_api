@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecreationCenter.Api.Contracts;
@@ -59,6 +60,7 @@ public class HousesController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Create([FromBody] UpsertHouseRequest req)
     {
         if (await db.Houses.AnyAsync(h => h.Code == req.Code)) return Conflict("Дом с таким кодом уже существует");
@@ -76,6 +78,7 @@ public class HousesController(AppDbContext db) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> Update(int id, [FromBody] UpsertHouseRequest req)
     {
         var house = await db.Houses.FindAsync(id);
@@ -91,6 +94,7 @@ public class HousesController(AppDbContext db) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var house = await db.Houses.FindAsync(id);
