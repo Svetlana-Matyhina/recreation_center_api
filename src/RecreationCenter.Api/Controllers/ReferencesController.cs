@@ -26,12 +26,13 @@ public class CategoriesController(AppDbContext db) : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<CategoryDto>> Create([FromBody] UpsertCategoryRequest req)
+    public async Task<ActionResult<CategoryDto>> Create([FromBody] CreateCategoryRequest req)
     {
-        if (await db.Categories.AnyAsync(c => c.CategoryName == req.CategoryName))
+        var name = req.CategoryName.Trim();
+        if (await db.Categories.AnyAsync(c => c.CategoryName == name))
             return Conflict("Категория с таким названием уже существует");
 
-        var entity = new Category { CategoryName = req.CategoryName.Trim(), CategoryPrice = req.CategoryPrice, Description = req.Description };
+        var entity = new Category { CategoryName = name, CategoryPrice = req.CategoryPrice, Description = req.Description };
         db.Categories.Add(entity);
         await db.SaveChangesAsync();
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, new CategoryDto(entity.Id, entity.CategoryName, entity.CategoryPrice, entity.Description));
@@ -39,12 +40,16 @@ public class CategoriesController(AppDbContext db) : ControllerBase
 
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<CategoryDto>> Update(int id, [FromBody] UpsertCategoryRequest req)
+    public async Task<ActionResult<CategoryDto>> Update(int id, [FromBody] UpdateCategoryRequest req)
     {
         var entity = await db.Categories.FindAsync(id);
         if (entity is null) return NotFound();
 
-        entity.CategoryName = req.CategoryName.Trim();
+        var name = req.CategoryName.Trim();
+        if (await db.Categories.AnyAsync(c => c.CategoryName == name && c.Id != id))
+            return Conflict("Категория с таким названием уже существует");
+
+        entity.CategoryName = name;
         entity.CategoryPrice = req.CategoryPrice;
         entity.Description = req.Description;
         await db.SaveChangesAsync();
@@ -82,10 +87,12 @@ public class AreasController(AppDbContext db) : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<AreaDto>> Create([FromBody] UpsertAreaRequest req)
+    public async Task<ActionResult<AreaDto>> Create([FromBody] CreateAreaRequest req)
     {
-        if (await db.Areas.AnyAsync(a => a.Name == req.Name)) return Conflict("Зона уже существует");
-        var entity = new Area { Name = req.Name.Trim(), AreaPrice = req.AreaPrice };
+        var name = req.Name.Trim();
+        if (await db.Areas.AnyAsync(a => a.Name == name)) return Conflict("Зона уже существует");
+
+        var entity = new Area { Name = name, AreaPrice = req.AreaPrice };
         db.Areas.Add(entity);
         await db.SaveChangesAsync();
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, new AreaDto(entity.Id, entity.Name, entity.AreaPrice));
@@ -93,11 +100,16 @@ public class AreasController(AppDbContext db) : ControllerBase
 
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<AreaDto>> Update(int id, [FromBody] UpsertAreaRequest req)
+    public async Task<ActionResult<AreaDto>> Update(int id, [FromBody] UpdateAreaRequest req)
     {
         var entity = await db.Areas.FindAsync(id);
         if (entity is null) return NotFound();
-        entity.Name = req.Name.Trim();
+
+        var name = req.Name.Trim();
+        if (await db.Areas.AnyAsync(a => a.Name == name && a.Id != id))
+            return Conflict("Зона с таким названием уже существует");
+
+        entity.Name = name;
         entity.AreaPrice = req.AreaPrice;
         await db.SaveChangesAsync();
         return Ok(new AreaDto(entity.Id, entity.Name, entity.AreaPrice));
@@ -110,6 +122,7 @@ public class AreasController(AppDbContext db) : ControllerBase
         var entity = await db.Areas.FindAsync(id);
         if (entity is null) return NotFound();
         if (await db.Houses.AnyAsync(h => h.AreaId == id)) return Conflict("Зона привязана к домам");
+
         db.Areas.Remove(entity);
         await db.SaveChangesAsync();
         return NoContent();
@@ -133,10 +146,12 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<AdditionalOptionDto>> Create([FromBody] UpsertAdditionalOptionRequest req)
+    public async Task<ActionResult<AdditionalOptionDto>> Create([FromBody] CreateAdditionalOptionRequest req)
     {
-        if (await db.AdditionalOptions.AnyAsync(o => o.OptionName == req.OptionName)) return Conflict("Опция уже существует");
-        var entity = new AdditionalOption { OptionName = req.OptionName.Trim(), OptionPrice = req.OptionPrice };
+        var name = req.OptionName.Trim();
+        if (await db.AdditionalOptions.AnyAsync(o => o.OptionName == name)) return Conflict("Опция уже существует");
+
+        var entity = new AdditionalOption { OptionName = name, OptionPrice = req.OptionPrice };
         db.AdditionalOptions.Add(entity);
         await db.SaveChangesAsync();
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, new AdditionalOptionDto(entity.Id, entity.OptionName, entity.OptionPrice));
@@ -144,11 +159,16 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
 
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<AdditionalOptionDto>> Update(int id, [FromBody] UpsertAdditionalOptionRequest req)
+    public async Task<ActionResult<AdditionalOptionDto>> Update(int id, [FromBody] UpdateAdditionalOptionRequest req)
     {
         var entity = await db.AdditionalOptions.FindAsync(id);
         if (entity is null) return NotFound();
-        entity.OptionName = req.OptionName.Trim();
+
+        var name = req.OptionName.Trim();
+        if (await db.AdditionalOptions.AnyAsync(o => o.OptionName == name && o.Id != id))
+            return Conflict("Опция с таким названием уже существует");
+
+        entity.OptionName = name;
         entity.OptionPrice = req.OptionPrice;
         await db.SaveChangesAsync();
         return Ok(new AdditionalOptionDto(entity.Id, entity.OptionName, entity.OptionPrice));
@@ -161,6 +181,7 @@ public class AdditionalOptionsController(AppDbContext db) : ControllerBase
         var entity = await db.AdditionalOptions.FindAsync(id);
         if (entity is null) return NotFound();
         if (await db.BookingAdditionalOptions.AnyAsync(x => x.AdditionalOptionId == id)) return Conflict("Опция используется в бронях");
+
         db.AdditionalOptions.Remove(entity);
         await db.SaveChangesAsync();
         return NoContent();

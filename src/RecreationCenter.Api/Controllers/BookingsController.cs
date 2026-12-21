@@ -17,7 +17,7 @@ public class BookingsController(AppDbContext db) : ControllerBase
     private string CurrentUserRole => User.FindFirstValue("role") ?? User.FindFirstValue(ClaimTypes.Role) ?? "";
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? status, [FromQuery] int? houseId)
+    public async Task<ActionResult<IEnumerable<BookingDetailDto>>> GetAll([FromQuery] string? status, [FromQuery] int? houseId)
     {
         var query = db.Bookings.AsNoTracking()
             .Include(b => b.House).Include(b => b.Client).Include(b => b.Employee)
@@ -35,7 +35,7 @@ public class BookingsController(AppDbContext db) : ControllerBase
     }
 
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetById(int id)
+    public async Task<ActionResult<BookingDetailDto>> GetById(int id)
     {
         var b = await db.Bookings.AsNoTracking()
             .Include(x => x.House).Include(x => x.Client).Include(x => x.Employee)
@@ -51,6 +51,8 @@ public class BookingsController(AppDbContext db) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateBookingRequest req)
     {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (req.DateIn < today) return BadRequest("Дата заезда не может быть в прошлом");
         if (req.DateIn >= req.DateOut) return BadRequest("Дата выезда должна быть позже даты заезда");
 
         var targetClientId = CurrentUserRole == "Client"
@@ -69,7 +71,7 @@ public class BookingsController(AppDbContext db) : ControllerBase
             req.DateIn < b.DateOut && req.DateOut > b.DateIn);
         if (isOccupied) return Conflict("Дом уже забронирован на выбранные даты");
 
-        var days = Math.Max(1, (req.DateOut.Date - req.DateIn.Date).Days);
+        var days = Math.Max(1, req.DateOut.DayNumber - req.DateIn.DayNumber);
         var dailyTotal = house.HousePrice + house.Category!.CategoryPrice + house.Area!.AreaPrice;
         var calculatedDeposit = Math.Round(dailyTotal * days * 0.3m, 2);
 
@@ -77,10 +79,10 @@ public class BookingsController(AppDbContext db) : ControllerBase
         {
             HouseId = req.HouseId,
             ClientId = targetClientId,
-            DateIn = req.DateIn.Date,
-            DateOut = req.DateOut.Date,
+            DateIn = req.DateIn,
+            DateOut = req.DateOut,
             Deposit = calculatedDeposit,
-            DepositRefund = 0,
+            DepositRefund = false,
             Status = "Pending",
             CreatedAt = DateTime.Now
         };
@@ -133,6 +135,8 @@ public class BookingsController(AppDbContext db) : ControllerBase
     {
         var booking = await db.Bookings.FindAsync(id);
         if (booking is null) return NotFound();
+        if (booking.Status != "Confirmed")
+            return Conflict("Осмотр и возврат залога возможны только для подтверждённой брони (Confirmed)");
 
         booking.DepositRefund = req.DepositRefund;
         booking.RefundComment = req.RefundComment;
@@ -143,8 +147,9 @@ public class BookingsController(AppDbContext db) : ControllerBase
 
     private static BookingDetailDto MapToDto(Booking b) => new(
         b.Id, b.Status, b.DateIn, b.DateOut, b.Deposit, b.DepositRefund, b.RefundComment, b.CreatedAt,
-        b.HouseId, b.House?.Code ?? "", b.ClientId, b.Client?.FullName ?? "",
-        b.EmployeeId, b.Employee?.FullName,
+        new BookingHouseShortDto(b.HouseId, b.House?.Code ?? ""),
+        new BookingUserShortDto(b.ClientId, b.Client?.FullName ?? ""),
+        b.EmployeeId.HasValue ? new BookingUserShortDto(b.EmployeeId.Value, b.Employee?.FullName ?? "") : null,
         b.BookingOptions.Where(bo => bo.AdditionalOption != null)
             .Select(bo => new AdditionalOptionDto(bo.AdditionalOption!.Id, bo.AdditionalOption.OptionName, bo.AdditionalOption.OptionPrice))
             .ToList()

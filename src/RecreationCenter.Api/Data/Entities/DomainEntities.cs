@@ -76,7 +76,7 @@ public class User
     public string FullName { get; set; } = string.Empty;
 
     [Column("birthday")]
-    public DateTime Birthday { get; set; }
+    public DateOnly Birthday { get; set; }
 
     [Column("role")]
     public string Role { get; set; } = "Client";
@@ -119,16 +119,16 @@ public class Booking
     public House? House { get; set; }
 
     [Column("date_in")]
-    public DateTime DateIn { get; set; }
+    public DateOnly DateIn { get; set; }
 
     [Column("date_out")]
-    public DateTime DateOut { get; set; }
+    public DateOnly DateOut { get; set; }
 
     [Column("deposit")]
     public decimal Deposit { get; set; }
 
     [Column("deposit_refund")]
-    public int DepositRefund { get; set; }
+    public bool DepositRefund { get; set; }
 
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.Now;
