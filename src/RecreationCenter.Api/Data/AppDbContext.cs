@@ -19,6 +19,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<BookingAdditionalOption>()
             .HasKey(x => new { x.AdditionalOptionId, x.BookingId });
 
+        modelBuilder.Entity<BookingAdditionalOption>()
+            .HasOne(x => x.Booking)
+            .WithMany(b => b.BookingOptions)
+            .HasForeignKey(x => x.BookingId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<BookingAdditionalOption>()
+            .HasOne(x => x.AdditionalOption)
+            .WithMany(o => o.BookingOptions)
+            .HasForeignKey(x => x.AdditionalOptionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<House>()
             .HasOne(h => h.Category)
             .WithMany(c => c.Houses)

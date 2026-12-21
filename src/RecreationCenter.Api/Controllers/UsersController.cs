@@ -41,13 +41,14 @@ public class UsersController(AppDbContext db, IPasswordHasher<User> hasher) : Co
     [AllowAnonymous]
     public async Task<ActionResult<UserDto>> Create([FromBody] CreateUserRequest req)
     {
-        if (await db.Users.AnyAsync(u => u.Login == req.Login)) return Conflict("Логин уже занят");
+        var login = req.Login.Trim();
+        if (await db.Users.AnyAsync(u => u.Login == login)) return Conflict("Логин уже занят");
 
         var user = new User
         {
             FullName = req.FullName.Trim(),
             Birthday = req.Birthday,
-            Login = req.Login.Trim(),
+            Login = login,
             Role = "Client",
             IsActive = true
         };
@@ -70,9 +71,13 @@ public class UsersController(AppDbContext db, IPasswordHasher<User> hasher) : Co
         var user = await db.Users.FindAsync(id);
         if (user is null) return NotFound();
 
+        var login = req.Login.Trim();
+        if (await db.Users.AnyAsync(u => u.Login == login && u.Id != id))
+            return Conflict("Логин уже занят");
+
         user.FullName = req.FullName.Trim();
         user.Birthday = req.Birthday;
-        user.Login = req.Login.Trim();
+        user.Login = login;
         await db.SaveChangesAsync();
         return Ok(new UserDto(user.Id, user.FullName, user.Birthday, user.Role, user.Login));
     }
