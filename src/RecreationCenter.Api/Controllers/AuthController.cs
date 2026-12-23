@@ -22,8 +22,23 @@ public class AuthController(AppDbContext db, JwtTokenService jwtService, IPasswo
         if (user is null || !user.IsActive)
             return Unauthorized("Неверный логин или учётная запись заблокирована");
 
-        var result = hasher.VerifyHashedPassword(user, user.Password, req.Password);
-        if (result == PasswordVerificationResult.Failed)
+        bool isPasswordValid;
+        if (user.Password.StartsWith("AQAAAA"))
+        {
+            var result = hasher.VerifyHashedPassword(user, user.Password, req.Password);
+            isPasswordValid = result != PasswordVerificationResult.Failed;
+        }
+        else
+        {
+            isPasswordValid = user.Password == req.Password;
+            if (isPasswordValid)
+            {
+                user.Password = hasher.HashPassword(user, req.Password);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        if (!isPasswordValid)
             return Unauthorized("Неверный логин или пароль");
 
         var token = jwtService.GenerateToken(user);
