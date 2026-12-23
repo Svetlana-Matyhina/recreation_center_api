@@ -48,7 +48,7 @@ public class BookingsController(AppDbContext db) : ControllerBase
         return Ok(MapToDto(b));
     }
 
-    [HttpPost]
+     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateBookingRequest req)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -65,6 +65,10 @@ public class BookingsController(AppDbContext db) : ControllerBase
         var house = await db.Houses.Include(h => h.Category).Include(h => h.Area)
             .FirstOrDefaultAsync(h => h.Id == req.HouseId);
         if (house is null) return NotFound("Дом не найден");
+
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync()
+            : null;
 
         var isOccupied = await db.Bookings.AnyAsync(b =>
             b.HouseId == req.HouseId && b.Status != "Cancelled" &&
@@ -99,9 +103,13 @@ public class BookingsController(AppDbContext db) : ControllerBase
 
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return CreatedAtAction(nameof(GetById), new { id = booking.Id }, new { booking.Id, booking.Status, booking.Deposit });
     }
-
+    
     [HttpPost("{id:int}/confirm")]
     [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> Confirm(int id)
